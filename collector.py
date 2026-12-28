@@ -303,6 +303,12 @@ def run_push(mode, cfg, summaries, issues, state):
     held = state.get("held", [])  # 야간에 쌓인 알림
     t = now()
     night = in_night(cfg, t)
+    slot = os.environ.get("SLOT", "") if mode == "digest" else ""
+    if slot == "23" and t.hour == 23:  # 밤 11시 알림은 사용자가 원해서 울림
+        night = False
+    slot_key = t.strftime("%Y-%m-%d ") + slot
+    if slot and state.get("sent_slot") == slot_key:
+        return  # 같은 시간 알림을 두 번 보내지 않음
     new_urgent = []
     for s in summaries:
         for a in s["news"]:
@@ -356,6 +362,8 @@ def run_push(mode, cfg, summaries, issues, state):
                 issue_new.append(f"· {i['title']}")
         if issue_new:
             parts.append("🌍 세계·산업 이슈\n" + "\n".join(issue_new[:3]))
+        if slot and not night:
+            state["sent_slot"] = slot_key
         if rows or had_held:
             title = f"새 뉴스 {len(rows)}건 · {t.strftime('%H:%M')} 기준"
             push(cfg, title, "\n\n".join(parts)[:3500], priority=4)

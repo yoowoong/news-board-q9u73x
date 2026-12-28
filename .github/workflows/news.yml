@@ -2,9 +2,12 @@ name: 주식 뉴스
 
 on:
   schedule:
-    # GitHub 시계는 UTC입니다 (한국시간 = UTC + 9시간)
-    - cron: "30 22,1,4,7,10,13 * * *"   # 매일 07:30 10:30 13:30 16:30 19:30 22:30 새 뉴스 묶음 알림
-    - cron: "15 * * * *"                 # 매시 15분 위험 신호 확인(긴급 알림) + 화면 데이터 갱신
+    # GitHub 시계는 UTC. 자동 실행이 몇 시간씩 늦어서, 일찍 시작해 한국시간 정각까지 기다립니다.
+    - cron: "47 1 * * *"    # 10:47 시작 → 15:00 알림
+    - cron: "47 3 * * *"    # 12:47 예비 → 15:00 알림
+    - cron: "47 9 * * *"    # 18:47 시작 → 23:00 알림
+    - cron: "47 11 * * *"   # 20:47 예비 → 23:00 알림
+    - cron: "15 * * * *"    # 위험 신호 확인 + 화면 데이터 갱신
   workflow_dispatch:
     inputs:
       mode:
@@ -16,37 +19,57 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: news
-  cancel-in-progress: false
-
 jobs:
-  run:
+  wait:
     runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      slot: ${{ steps.mode.outputs.slot }}
+    steps:
+      - name: 모드 정하고 정각까지 기다리기
+        id: mode
+        run: |
+          slot=""
+          case "${{ github.event.schedule }}" in
+            "47 1 * * *"|"47 3 * * *") m=digest; slot=15 ;;
+            "47 9 * * *"|"47 11 * * *") m=digest; slot=23 ;;
+            "15 * * * *") m=urgent ;;
+            *) m="${{ github.event.inputs.mode }}" ;;
+          esac
+          if [ -n "$slot" ]; then
+            now=$(date +%s)
+            target=$(TZ=Asia/Seoul date -d "$(TZ=Asia/Seoul date +%F) $slot:00" +%s)
+            left=$((target - now))
+            if [ $left -gt 0 ] && [ $left -le 20000 ]; then sleep $left; fi
+          fi
+          echo "mode=${m:-collect}" >> "$GITHUB_OUTPUT"
+          echo "slot=$slot" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: wait
+    runs-on: ubuntu-latest
+    concurrency:
+      group: news
+      cancel-in-progress: false
     environment:
       name: github-pages
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install cryptography
-      - name: 모드 정하기
-        id: mode
-        run: |
-          case "${{ github.event.schedule }}" in
-            "30 22,1,4,7,10,13 * * *") m=digest ;;
-            "15 * * * *") m=urgent ;;
-            *) m="${{ github.event.inputs.mode }}" ;;
-          esac
-          echo "mode=${m:-collect}" >> "$GITHUB_OUTPUT"
       - name: 뉴스 모으기·알림
         env:
           STOCKS_JSON: ${{ secrets.STOCKS_JSON }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           DATA_PASSWORD: ${{ secrets.DATA_PASSWORD }}
           DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
-        run: python collector.py "${{ steps.mode.outputs.mode }}"
+          SLOT: ${{ needs.wait.outputs.slot }}
+        run: python collector.py "${{ needs.wait.outputs.mode }}"
       - name: 알림 기록 저장
         run: |
           if [ -n "$(git status --porcelain state.enc.json)" ]; then
