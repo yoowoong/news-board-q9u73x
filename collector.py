@@ -258,7 +258,7 @@ def collect_issues(stocks_cfg, cfg):
 
 # ---------- 금융감독원 전자공시(DART) ----------
 DART_API = "https://opendart.fss.or.kr/api/"
-DART_DAYS = 60
+DART_DAYS = 7
 DART_RISK = [  # (공시 제목에 든 말, 표시 이름, 초대형 여부)
     ("상장폐지", "상장폐지", True), ("거래정지", "거래정지", True),
     ("관리종목", "관리종목", False), ("투자주의환기", "투자주의환기종목", False), ("상장적격성", "상장적격성 심사", False),
