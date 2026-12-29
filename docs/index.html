@@ -132,7 +132,7 @@ let D=null, filter="전체", open=null;
 const fmt=iso=>{if(!iso)return"-";const d=new Date(iso),n=new Date(),m=Math.round((n-d)/60000);
   if(m<60)return m+"분 전"; if(m<1440)return Math.floor(m/60)+"시간 전";
   return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");};
-const fullTime=iso=>{const d=new Date(iso);return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+const fullTime=iso=>{const d=new Date(iso);if(iso.includes("T00:00+"))return (d.getMonth()+1)+"/"+d.getDate();return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const tag=s=>s==="긍정"?'<span class="tag t-pos">긍정</span>':s==="부정"?'<span class="tag t-neg">부정</span>':'<span class="tag t-neu">중립</span>';
 
@@ -160,7 +160,7 @@ async function load(){
 
 function render(){
   const upd=new Date(D.updated);
-  $("#meta").textContent="마지막 갱신 "+fullTime(D.updated)+" · 푸시 "+(D.settings.push_on?"켜짐":"꺼짐")+" · 야간 "+D.settings.night+" 무음";
+  $("#meta").textContent="마지막 갱신 "+fullTime(D.updated)+" · 푸시 "+(D.settings.push_on?"켜짐":"꺼짐")+" · 야간 "+D.settings.night+" 무음"+(D.dart?" · 공시 확인 "+(D.dart.ok?"정상":"실패"):"");
   // 위험 알림
   const al=[];
   D.stocks.forEach(s=>s.news.filter(a=>a.urgent).forEach(a=>al.push({s,a})));

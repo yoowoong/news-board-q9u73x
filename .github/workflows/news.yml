@@ -69,6 +69,7 @@ jobs:
           DATA_PASSWORD: ${{ secrets.DATA_PASSWORD }}
           DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
           SLOT: ${{ needs.wait.outputs.slot }}
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python collector.py "${{ needs.wait.outputs.mode }}"
       - name: 알림 기록 저장

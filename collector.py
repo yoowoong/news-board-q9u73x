@@ -12,6 +12,7 @@
 """
 import base64
 import hashlib
+import io
 import json
 import os
 import re
@@ -19,6 +20,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -254,6 +256,85 @@ def collect_issues(stocks_cfg, cfg):
     return issues
 
 
+# ---------- 금융감독원 전자공시(DART) ----------
+DART_API = "https://opendart.fss.or.kr/api/"
+DART_DAYS = 7
+DART_RISK = [  # (공시 제목에 든 말, 표시 이름, 초대형 여부)
+    ("상장폐지", "상장폐지", True), ("거래정지", "거래정지", True),
+    ("관리종목", "관리종목", False), ("투자주의환기", "투자주의환기종목", False), ("상장적격성", "상장적격성 심사", False),
+    ("감사의견", "감사의견", False), ("의견거절", "감사의견 거절", False), ("감사보고서제출지연", "감사보고서 지연", False),
+    ("자본잠식", "자본잠식", False), ("횡령", "횡령", False), ("배임", "배임", False),
+    ("회생절차", "회생절차", False), ("파산", "파산", False), ("부도", "부도", False),
+    ("영업정지", "영업정지", False), ("불성실공시", "불성실공시", False), ("감자결정", "감자", False),
+    ("유상증자결정", "유상증자", False), ("전환사채권발행결정", "전환사채(CB)", False),
+    ("신주인수권부사채권발행결정", "신주인수권부사채", False), ("교환사채권발행결정", "교환사채", False),
+]
+
+
+def dart_get(path, **params):
+    params["crtfc_key"] = _env("DART_API_KEY")
+    url = DART_API + path + "?" + urllib.parse.urlencode(params)  # 주소에 열쇠가 있으므로 출력 금지
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=40) as r:
+        return r.read()
+
+
+def dart_classify(report_nm):
+    flat = report_nm.replace(" ", "")
+    hits = [(label, mega) for word, label, mega in DART_RISK if word in flat]
+    if not hits or any(w in flat for w in ("해제", "철회", "해소", "재개")):
+        return [], False
+    return list(dict.fromkeys(h[0] for h in hits)), any(h[1] for h in hits)
+
+
+def dart_disclosures(stocks):
+    """국내 종목의 최근 위험 공시. 반환: ({종목명: [항목]}, 상태)"""
+    if not _env("DART_API_KEY"):
+        return {}, None
+    try:
+        raw = dart_get("corpCode.xml")
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            root = ET.fromstring(z.read(z.namelist()[0]))
+        codes = {}
+        for el in root.iter("list"):
+            stock_code = (el.findtext("stock_code") or "").strip()
+            if stock_code:
+                codes[stock_code] = el.findtext("corp_code").strip()
+        out, total, checked, failed, risky = {}, 0, 0, 0, 0
+        bgn = (now() - timedelta(days=DART_DAYS)).strftime("%Y%m%d")
+        for s in stocks:
+            if s["market"] != "국내":
+                continue
+            corp = codes.get(s["ticker"])
+            if not corp:
+                failed += 1
+                continue
+            res = json.loads(dart_get("list.json", corp_code=corp, bgn_de=bgn, page_count=100))
+            if res.get("status") not in ("000", "013"):  # 013 = 공시 없음
+                print("DART 응답 코드:", res.get("status"))
+                failed += 1
+                continue
+            checked += 1
+            for d in res.get("list", []):
+                total += 1
+                risks, mega = dart_classify(d["report_nm"])
+                if not risks:
+                    continue
+                risky += 1
+                day = d["rcept_dt"]
+                out.setdefault(s["name"], []).append({
+                    "title": f"[공시 {day[4:6]}/{day[6:]}] {' '.join(d['report_nm'].split())}",
+                    "link": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=" + d["rcept_no"],
+                    "source": "DART 전자공시", "rcept": d["rcept_no"],
+                    "time": f"{day[:4]}-{day[4:6]}-{day[6:]}T00:00+09:00",
+                    "sentiment": "부정", "urgent": True, "risks": risks, "mega": mega})
+        print(f"DART 확인: 성공 {checked}종목, 실패 {failed}종목, 공시 {total}건, 위험 {risky}건")
+        return out, {"ok": failed == 0, "checked": checked, "failed": failed,
+                     "time": now().isoformat(timespec="minutes")}
+    except Exception as e:  # 공개 로그에는 오류 종류만
+        print("DART 확인 실패:", type(e).__name__)
+        return {}, {"ok": False, "checked": 0, "failed": -1, "time": now().isoformat(timespec="minutes")}
+
+
 # ---------- 푸시 ----------
 def in_night(cfg, t=None):
     h = (t or now()).hour
@@ -282,6 +363,8 @@ def push(cfg, title, message, urgent=False, priority=None):
 
 
 def article_id(name, a):
+    if a.get("rcept"):
+        return hashlib.sha1(("dart|" + a["rcept"]).encode("utf-8")).hexdigest()[:16]
     raw = name + "|" + re.sub(r"\W+", "", a["title"])[:40]
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
 
@@ -317,7 +400,7 @@ def run_push(mode, cfg, summaries, issues, state, ai=None):
                 new_urgent.append((s, a, aid))
 
     def urgent_text(s, a):
-        return f"⚠️ [{s['name']}] {' / '.join(a['risks'])}\n{a['title']} ({a['time'][5:16].replace('T', ' ')})"
+        return f"⚠️ [{s['name']}] {' / '.join(a['risks'])}\n{a['title']} ({a['time'][5:16].replace('T', ' ').replace(' 00:00', '')})"
 
     if mode in ("urgent", "digest", "us", "close", "morning", "weekend"):
         for s, a, aid in new_urgent:
@@ -343,7 +426,7 @@ def run_push(mode, cfg, summaries, issues, state, ai=None):
                     continue
                 new_ids.append(aid)
                 mark = {"긍정": "▲", "부정": "▼", "중립": "·"}[a["sentiment"]]
-                hhmm = a["time"][5:16].replace("T", " ")
+                hhmm = a["time"][5:16].replace("T", " ").replace(" 00:00", "")
                 rows.append(f"{mark} [{s['name']}] {a['title']} ({hhmm})")
         parts = []
         had_held = bool(held)
@@ -462,6 +545,8 @@ def main():
     with ThreadPoolExecutor(8) as ex:
         news = list(ex.map(lambda s: collect_stock(s, cfg), stocks_cfg["stocks"]))
         issues = collect_issues(stocks_cfg, cfg)
+    disclosures, dart_status = dart_disclosures(stocks_cfg["stocks"])
+    news = [disclosures.get(s["name"], []) + n for s, n in zip(stocks_cfg["stocks"], news)]
     summaries = [summarize(s, n, thr) for s, n in zip(stocks_cfg["stocks"], news)]
     data = {"updated": now().isoformat(timespec="minutes"), "stocks": summaries, "issues": issues,
             "settings": {"night": f"{cfg['야간_시작']}시~{cfg['야간_끝']}시",
@@ -474,6 +559,7 @@ def main():
         if ai_new:
             state["ai"] = {"time": now().isoformat(timespec="minutes"), "text": ai_new}
     data["ai"] = state.get("ai")
+    data["dart"] = dart_status
     out = BASE / "docs"
     out.mkdir(exist_ok=True)
     if PASSWORD:
