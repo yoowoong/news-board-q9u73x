@@ -81,6 +81,10 @@
   <section class="alerts" id="alerts" data-cap="위험 신호" style="display:none"><h2>🚨 위험 신호</h2><div id="alertList"></div>
     <p class="note">뉴스 제목의 단어로 자동 판단한 것입니다. 오탐이 있을 수 있으니 반드시 원문 링크와 증권사 앱 공시로 확인하세요.</p></section>
 
+  <section id="aiSum" data-cap="AI 요약" style="display:none"><h2>🤖 AI 요약</h2>
+    <div id="aiSumText" style="white-space:pre-wrap;font-size:14px"></div>
+    <p class="note" id="aiSumTime"></p></section>
+
   <section data-cap="종목별 현황"><h2>📊 종목별 현황</h2>
     <div class="tabs" id="tabs"></div>
     <div class="tablewrap"><table id="tbl"></table></div>
@@ -184,6 +188,8 @@ function render(){
   }
   $("#tbl").innerHTML=h;
   $("#tbl").querySelectorAll("tr.row").forEach(r=>r.onclick=()=>{open=open===r.dataset.n?null:r.dataset.n;render()});
+  $("#aiSum").style.display=D.ai?"block":"none";
+  if(D.ai){$("#aiSumText").textContent=D.ai.text;$("#aiSumTime").textContent=fullTime(D.ai.time)+" 기준 · AI가 뉴스 제목만 보고 쓴 것이라 틀릴 수 있습니다."}
   chart1(); chart2(); buildChips();
   const q=D.stocks.filter(s=>s.quiet||s.count<=1);
   $("#quiet").innerHTML=q.length?q.map(s=>`<span class="chip">${esc(s.name)} <span class="src">${s.last_time?"마지막 "+fmt(s.last_time):"뉴스 없음"}</span></span>`).join(""):"<span class='src'>모든 종목에 최근 뉴스가 있습니다.</span>";

@@ -61,7 +61,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install cryptography
+      - run: pip install cryptography anthropic
       - name: 뉴스 모으기·알림
         env:
           STOCKS_JSON: ${{ secrets.STOCKS_JSON }}
@@ -69,6 +69,7 @@ jobs:
           DATA_PASSWORD: ${{ secrets.DATA_PASSWORD }}
           DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
           SLOT: ${{ needs.wait.outputs.slot }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python collector.py "${{ needs.wait.outputs.mode }}"
       - name: 알림 기록 저장
         run: |
