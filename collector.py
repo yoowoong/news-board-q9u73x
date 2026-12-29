@@ -274,8 +274,14 @@ DART_RISK = [  # (공시 제목에 든 말, 표시 이름, 초대형 여부)
 def dart_get(path, **params):
     params["crtfc_key"] = _env("DART_API_KEY")
     url = DART_API + path + "?" + urllib.parse.urlencode(params)  # 주소에 열쇠가 있으므로 출력 금지
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=40) as r:
-        return r.read()
+    for attempt in range(3):  # 해외 서버에서 접속이 가끔 끊겨 다시 시도
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=40) as r:
+                return r.read()
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(5)
 
 
 def dart_classify(report_nm):
