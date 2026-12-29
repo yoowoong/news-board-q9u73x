@@ -274,14 +274,14 @@ DART_RISK = [  # (공시 제목에 든 말, 표시 이름, 초대형 여부)
 def dart_get(path, **params):
     params["crtfc_key"] = _env("DART_API_KEY")
     url = DART_API + path + "?" + urllib.parse.urlencode(params)  # 주소에 열쇠가 있으므로 출력 금지
-    for attempt in range(3):  # 해외 서버에서 접속이 가끔 끊겨 다시 시도
+    for attempt in range(2):  # 해외 서버에서 접속이 가끔 끊겨 한 번 다시 시도
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=40) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as r:
                 return r.read()
         except Exception:
-            if attempt == 2:
+            if attempt == 1:
                 raise
-            time.sleep(5)
+            time.sleep(3)
 
 
 def dart_classify(report_nm):
@@ -292,26 +292,30 @@ def dart_classify(report_nm):
     return list(dict.fromkeys(h[0] for h in hits)), any(h[1] for h in hits)
 
 
-def dart_disclosures(stocks):
+def dart_disclosures(stocks, cache):
     """국내 종목의 최근 위험 공시. 반환: ({종목명: [항목]}, 상태)"""
     if not _env("DART_API_KEY"):
         return {}, None
+    started = time.time()
     try:
-        raw = dart_get("corpCode.xml")
-        with zipfile.ZipFile(io.BytesIO(raw)) as z:
-            root = ET.fromstring(z.read(z.namelist()[0]))
-        codes = {}
-        for el in root.iter("list"):
-            stock_code = (el.findtext("stock_code") or "").strip()
-            if stock_code:
-                codes[stock_code] = el.findtext("corp_code").strip()
+        codes = dict(cache.get("corp", {}))  # 회사 고유번호는 바뀌지 않아 한 번만 받음
+        if any(s["market"] == "국내" and s["ticker"] not in codes for s in stocks):
+            raw = dart_get("corpCode.xml")
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                root = ET.fromstring(z.read(z.namelist()[0]))
+            wanted = {s["ticker"] for s in stocks if s["market"] == "국내"}
+            for el in root.iter("list"):
+                stock_code = (el.findtext("stock_code") or "").strip()
+                if stock_code in wanted:
+                    codes[stock_code] = el.findtext("corp_code").strip()
+            cache["corp"] = codes
         out, total, checked, failed, risky = {}, 0, 0, 0, 0
         bgn = (now() - timedelta(days=DART_DAYS)).strftime("%Y%m%d")
         for s in stocks:
             if s["market"] != "국내":
                 continue
             corp = codes.get(s["ticker"])
-            if not corp:
+            if not corp or time.time() - started > 90:  # 전체 90초 넘으면 다음 실행에서
                 failed += 1
                 continue
             res = json.loads(dart_get("list.json", corp_code=corp, bgn_de=bgn, end_de=now().strftime("%Y%m%d"), page_count=100))
@@ -551,14 +555,14 @@ def main():
     with ThreadPoolExecutor(8) as ex:
         news = list(ex.map(lambda s: collect_stock(s, cfg), stocks_cfg["stocks"]))
         issues = collect_issues(stocks_cfg, cfg)
-    disclosures, dart_status = dart_disclosures(stocks_cfg["stocks"])
+    state = load_state()
+    before = json.loads(json.dumps(state))
+    disclosures, dart_status = dart_disclosures(stocks_cfg["stocks"], state)
     news = [disclosures.get(s["name"], []) + n for s, n in zip(stocks_cfg["stocks"], news)]
     summaries = [summarize(s, n, thr) for s, n in zip(stocks_cfg["stocks"], news)]
     data = {"updated": now().isoformat(timespec="minutes"), "stocks": summaries, "issues": issues,
             "settings": {"night": f"{cfg['야간_시작']}시~{cfg['야간_끝']}시",
                          "night_exception": cfg["야간_초대형_예외_허용"], "push_on": bool(cfg.get("ntfy_topic"))}}
-    state = load_state()
-    before = json.loads(json.dumps(state))
     ai_new = None
     if mode == "digest" and digest_due(cfg, state, now()):
         ai_new = ai_summary(summaries, state)
@@ -574,7 +578,7 @@ def main():
         (BASE / "data.local.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     if mode != "collect":
         run_push(mode, cfg, summaries, issues, state, ai_new)
-        save_state(state, before)
+    save_state(state, before)
     print(f"완료: 모드 {mode}, 종목 {len(summaries)}개 ({data['updated']})")
 
 
