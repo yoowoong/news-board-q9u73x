@@ -9,7 +9,7 @@
 <style>
   :root{--bg:#f6f7f9;--card:#fff;--ink:#1c2330;--sub:#667085;--line:#e4e7ec;--pos:#d92d20;--neg:#1d4ed8;--risk:#b42318;--warn:#b54708;--ok:#067647}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Malgun Gothic",system-ui,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Malgun Gothic",system-ui,sans-serif}
   header{padding:14px 16px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
   h1{font-size:18px;margin:0}
   .meta{font-size:12px;color:var(--sub)}
@@ -68,41 +68,59 @@
   .thumbs .th img{width:100%;display:block;border-radius:4px}
   .thumbs .th b{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:99px;background:var(--risk);color:#fff;text-align:center;line-height:20px;cursor:pointer;font-size:12px}
   button.cam{margin-left:8px;padding:0 8px;font-size:13px;vertical-align:middle}
+  nav{display:flex;gap:6px;width:100%}
+  nav button{flex:1;padding:10px 0;font-weight:700;border-radius:10px}
+  nav button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .page{display:none}.page.on{display:block}
+  .today{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+  .today:last-child{border-bottom:0}
+  .dot{flex:none;font-size:14px;line-height:1.8}
+  .one{font-size:14px;color:#475467;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .card{border:1px solid var(--line);border-left:6px solid #d0d5dd;border-radius:10px;padding:12px;margin-bottom:10px;background:#fff}
+  .card.red{border-left-color:#d92d20}.card.yellow{border-left-color:#f79009}.card.green{border-left-color:#12b76a}
+  .card .top{cursor:pointer}
+  .card .head{display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .card .body{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
+  .aiLine{padding:8px 0;border-bottom:1px solid var(--line)}
+  .aiLine b{display:block}
+  .filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+  .filters button{border-radius:99px;font-size:14px}
+  .filters button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  details.more>summary{cursor:pointer;font-weight:700;padding:12px;background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
+  #toast{display:none;position:fixed;left:12px;right:12px;bottom:16px;background:var(--ink);color:#fff;border-radius:10px;padding:12px;font-size:14px;z-index:9;text-align:center}
   #err{display:none;background:#fef3f2;color:var(--risk);padding:10px;border-radius:8px;margin-bottom:12px}
 </style>
 </head>
 <body>
 <header>
   <div><h1>📰 내 주식 뉴스 대시보드</h1><div class="meta" id="meta">불러오는 중…</div></div>
-  <button id="refresh">다시 불러오기</button>
+  <button id="refresh">새로고침</button>
+  <nav id="nav"><button data-p="sum" class="on">요약</button><button data-p="list">내 종목</button><button data-p="ask">AI 질문</button></nav>
 </header>
 <main>
   <div id="err"></div>
-  <section class="alerts" id="alerts" data-cap="위험 신호" style="display:none"><h2>🚨 위험 신호</h2><div id="alertList"></div>
-    <p class="note">뉴스 제목의 단어로 자동 판단한 것입니다. 오탐이 있을 수 있으니 반드시 원문 링크와 증권사 앱 공시로 확인하세요.</p></section>
-
-  <section id="aiSum" data-cap="AI 요약" style="display:none"><h2>🤖 AI 요약</h2>
-    <div id="aiSumText" style="white-space:pre-wrap;font-size:14px"></div>
-    <p class="note" id="aiSumTime"></p></section>
-
-  <section data-cap="종목별 현황"><h2>📊 종목별 현황</h2>
-    <div class="tabs" id="tabs"></div>
-    <div class="tablewrap"><table id="tbl"></table></div>
-    <p class="note">행을 누르면 그 종목의 뉴스가 펼쳐집니다. 빨강=긍정(▲), 파랑=부정(▼) (증권앱 색 기준). 수익률은 사진을 찍은 시점 값입니다.</p>
-  </section>
-
-  <div class="grid2">
-    <section data-cap="뉴스 건수 차트"><h2>📈 종목별 뉴스 건수 (최근 4일)</h2><div id="chart1"></div>
-      <div class="legend"><b style="background:var(--pos)"></b>긍정<b style="background:#98a2b3"></b>중립<b style="background:var(--neg)"></b>부정</div></section>
-    <section data-cap="감성 추이 차트"><h2>📉 전체 감성 추이 (일자별)</h2><div id="chart2"></div>
-      <div class="legend"><b style="background:var(--pos)"></b>긍정<b style="background:var(--neg)"></b>부정</div></section>
+  <div class="page on" id="p-sum">
+    <section data-cap="오늘 확인할 것"><h2>✅ 오늘 확인할 것</h2><div id="today"></div><p class="note">🔴 위험 🟡 주의 🟢 좋은 소식 ⚪ 보통 · 제목의 단어로 자동 판단해 틀릴 수 있습니다.</p></section>
+    <section class="alerts" id="alerts" data-cap="위험 신호" style="display:none"><h2>🚨 위험 신호</h2><div id="alertList"></div>
+      <p class="note">뉴스·공시 제목의 단어로 자동 판단한 것입니다. 원문과 증권사 앱 공시로 확인하세요.</p></section>
+    <section id="aiSum" data-cap="AI 요약" style="display:none"><h2>🤖 AI 요약</h2><div id="aiSumText"></div>
+      <p class="note" id="aiSumTime"></p></section>
   </div>
 
-  <section data-cap="조용한 종목"><h2>🤫 조용한 종목</h2><div class="quiet-list" id="quiet"></div>
-    <p class="note">최근 48시간 동안 새 뉴스가 없거나 1건 이하인 종목입니다. 뉴스가 없다고 안전하다는 뜻은 아닙니다.</p></section>
+  <div class="page" id="p-list">
+    <div class="filters" id="tabs"></div>
+    <div id="cards"></div>
+    <p class="note">카드를 누르면 뉴스가 펼쳐집니다. 🔴 위험 🟡 주의 🟢 좋은 소식(최근 24시간) ⚪ 보통. 수익률은 사진을 찍은 시점 값입니다.</p>
+    <details class="more"><summary>📈 차트와 세계·산업 이슈 보기</summary>
+      <section data-cap="뉴스 건수 차트"><h2>📈 종목별 뉴스 건수 (최근 4일)</h2><div id="chart1"></div>
+        <div class="legend"><b style="background:var(--pos)"></b>긍정<b style="background:#98a2b3"></b>중립<b style="background:var(--neg)"></b>부정</div></section>
+      <section data-cap="감성 추이 차트"><h2>📉 전체 감성 추이 (일자별)</h2><div id="chart2"></div>
+        <div class="legend"><b style="background:var(--pos)"></b>긍정<b style="background:var(--neg)"></b>부정</div></section>
+      <section data-cap="세계·산업 이슈"><h2>🌍 세계·산업 이슈</h2><div id="issues"></div></section>
+    </details>
+  </div>
 
-  <section data-cap="세계·산업 이슈"><h2>🌍 세계·산업 이슈</h2><div id="issues"></div></section>
-
+  <div class="page" id="p-ask">
   <section id="aiBox"><h2>🤖 AI에게 물어보기</h2>
     <div class="chips" id="qChips"></div>
     <textarea id="q" rows="3" placeholder="질문을 쓰세요. 예: 조선 종목들 최근 뉴스 흐름을 정리해줘"></textarea>
@@ -120,9 +138,12 @@
     <div class="aibtns"><button id="btnCopy">질문 글 복사</button><button id="btnShare" disabled>이미지 공유 (0장)</button></div>
     <div id="aiMsg" class="note"></div>
     <div id="thumbs" class="thumbs"></div>
-    <p class="note">① 위 질문 칸에 쓰고 필요한 종목만 체크 → <b>질문 글 복사</b> → Claude 앱에 붙여넣기. ② 이미지는 위쪽 각 칸 제목 옆 <b>📷</b>를 눌러 원하는 부분만 담고 <b>이미지 공유</b>로 보내세요(여러 장 가능). 이미지에는 화면에 보이는 수익률이 그대로 나옵니다. 데이터는 이 화면이 직접 보내지 않고, 붙여넣거나 공유한 앱으로만 갑니다.</p>
+    <p class="note">① 위 질문 칸에 쓰고 필요한 종목만 체크 → <b>질문 글 복사</b> → Claude 앱에 붙여넣기. ② 이미지는 요약·내 종목 화면의 칸 제목 옆 <b>📷</b>를 눌러 원하는 부분만 담고 <b>이미지 공유</b>로 보내세요(여러 장 가능). 이미지에는 화면에 보이는 수익률이 그대로 나옵니다. 데이터는 이 화면이 직접 보내지 않고, 붙여넣거나 공유한 앱으로만 갑니다.</p>
   </section>
 
+  </div>
+
+  <div id="toast"></div>
   <p class="note" style="text-align:center">뉴스 요약과 위험 신호 표시만 제공합니다. 매수·매도 판단은 직접 하세요.</p>
 </main>
 <script src="html2canvas.min.js"></script>
@@ -158,41 +179,79 @@ async function load(){
   render();
 }
 
+function show(p){
+  document.querySelectorAll(".page").forEach(e=>e.classList.toggle("on",e.id==="p-"+p));
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.p===p));
+  window.scrollTo(0,0);
+}
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>show(b.dataset.p));
+
+// AI 요약의 "종목명: 내용" 줄을 종목별로 나눔
+function aiLines(){
+  return ((D.ai&&D.ai.text)||"").split("\n").map(l=>l.replace(/\*/g,"").replace(/^\s*[-•·]\s*/,"").trim()).filter(Boolean)
+    .map(l=>{const i=l.indexOf(":");return i>0?{name:l.slice(0,i).trim(),text:l.slice(i+1).trim()}:{name:"",text:l}});
+}
+const recent=(s,h)=>s.news.filter(a=>Date.now()-new Date(a.time)<h*3600000);
+function level(s){
+  if(s.risk==="위험")return "red";
+  if(s.risk==="주의")return "yellow";
+  const r=recent(s,24);
+  return s.rising||r.filter(a=>a.sentiment==="긍정").length>r.filter(a=>a.sentiment==="부정").length?"green":"white";
+}
+const DOT={red:"🔴",yellow:"🟡",green:"🟢",white:"⚪"}, RANK={red:0,yellow:1,green:2,white:3};
+function oneLine(s){
+  const ai=aiLines().find(x=>x.name===s.name);
+  if(s.risk!=="보통")return s.risk_reasons.length?s.risk_reasons.join(", ")+" 확인 필요":"부정 뉴스가 많습니다";
+  if(ai)return ai.text;
+  const good=level(s)==="green"&&recent(s,24).find(a=>a.sentiment==="긍정");
+  if(good)return good.title;
+  return s.news.length?s.news[0].title:"새 뉴스가 없습니다";
+}
+const sorted=()=>[...D.stocks].sort((a,b)=>RANK[level(a)]-RANK[level(b)]||(b.value||0)-(a.value||0));
+const newsHtml=s=>s.news.length?s.news.map(a=>`<div class="news">${tag(a.sentiment)}${a.urgent?'<span class="tag t-urg">긴급</span>':""}<a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.title)}</a><div class="src">${esc(a.source)} · ${fullTime(a.time)}</div></div>`).join(""):"<div class='src'>최근 뉴스가 없습니다.</div>";
+
+function renderToday(){
+  const all=sorted(), bad=all.filter(s=>RANK[level(s)]<2), good=all.filter(s=>level(s)==="green").slice(0,4);
+  const row=(dot,name,text,n)=>`<div class="today" data-n="${esc(n||"")}"><span class="dot">${dot}</span><div><b>${esc(name)}</b><div class="one">${esc(text)}</div></div></div>`;
+  let h=bad.length?"":row("🔴","위험·주의","없습니다");
+  h+=[...bad,...good].map(s=>row(DOT[level(s)],s.name,oneLine(s),s.name)).join("");
+  const rest=D.stocks.length-bad.length-good.length;
+  if(rest>0)h+=row("⚪","나머지 "+rest+"종목","눌러서 보기 ▶","*");
+  $("#today").innerHTML=h;
+  $("#today").querySelectorAll(".today").forEach(e=>e.onclick=()=>{const n=e.dataset.n;if(!n)return;
+    filter="전체";open=n==="*"?null:n;render();show("list");
+    if(n!=="*"){const c=[...document.querySelectorAll(".card")].find(c=>c.dataset.n===n);if(c)window.scrollTo(0,c.getBoundingClientRect().top+window.scrollY-document.querySelector("header").offsetHeight-8)}});
+}
+
+function renderCards(){
+  const F={"전체":()=>true,"위험·주의":s=>s.risk!=="보통","좋은 소식":s=>level(s)==="green","국내":s=>s.market==="국내","해외":s=>s.market==="해외"};
+  $("#tabs").innerHTML=Object.keys(F).map(t=>`<button class="${t===filter?'on':''}" data-t="${t}">${t}</button>`).join("");
+  $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{filter=b.dataset.t;render()});
+  const list=sorted().filter(F[filter]||F["전체"]);
+  $("#cards").innerHTML=list.length?list.map(s=>{
+    const lv=level(s), pnl=s.pnl==null?"":`<span class="${s.pnl>0?'pos':s.pnl<0?'neg':''}">수익률 ${s.pnl>0?"+":""}${s.pnl.toFixed(1)}%</span> · `;
+    return `<div class="card ${lv}" data-n="${esc(s.name)}"><div class="top">
+      <div class="head"><b>${DOT[lv]} ${esc(s.name)}</b><span class="src">뉴스 ${s.count24}건 ${open===s.name?"▲":"▼"}</span></div>
+      <div class="one">${esc(oneLine(s))}</div></div>`+
+      (open===s.name?`<div class="body"><div class="src">${pnl}4일간 좋은 뉴스 ${s.pos} · 나쁜 뉴스 ${s.neg}${s.check?" · ❓ "+esc(s.check):""}</div>${newsHtml(s)}</div>`:"")+`</div>`;
+  }).join(""):"<p class='src'>해당하는 종목이 없습니다.</p>";
+  $("#cards").querySelectorAll(".card .top").forEach(t=>t.onclick=()=>{const n=t.parentElement.dataset.n;open=open===n?null:n;render()});
+}
+
 function render(){
-  const upd=new Date(D.updated);
-  $("#meta").textContent="마지막 갱신 "+fullTime(D.updated)+" · 푸시 "+(D.settings.push_on?"켜짐":"꺼짐")+" · 야간 "+D.settings.night+" 무음"+(D.dart?" · 공시 확인 "+(D.dart.ok?"정상":"실패"):"");
+  $("#meta").textContent=fullTime(D.updated)+" 갱신"+(D.settings.push_on?"":" · 푸시 꺼짐")+(D.dart?" · 공시 확인 "+(D.dart.ok?"정상":"실패"):"");
   // 위험 알림
   const al=[];
   D.stocks.forEach(s=>s.news.filter(a=>a.urgent).forEach(a=>al.push({s,a})));
   al.sort((x,y)=>y.a.time.localeCompare(x.a.time));
   $("#alerts").style.display=al.length?"block":"none";
   $("#alertList").innerHTML=al.map(({s,a})=>`<div class="item"><b>${esc(s.name)}</b> · ${a.risks.map(esc).join(", ")}<br><a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.title)}</a> <span class="src">${esc(a.source)} · ${fmt(a.time)}</span></div>`).join("");
-  // 탭
-  const tabs=["전체","국내","해외","위험","호재 증가"];
-  $("#tabs").innerHTML=tabs.map(t=>`<button class="${t===filter?'on':''}" data-t="${t}">${t}</button>`).join("");
-  $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{filter=b.dataset.t;render()});
-  let list=D.stocks.filter(s=>filter==="전체"||s.market===filter||(filter==="위험"&&s.risk!=="보통")||(filter==="호재 증가"&&s.rising));
-  const order={"위험":0,"주의":1,"보통":2};
-  list=[...list].sort((a,b)=>order[a.risk]-order[b.risk]||b.count24-a.count24);
-  let h=`<tr><th>종목</th><th>구분</th><th>수익률</th><th>뉴스(24시간/전체)</th><th>긍정·부정 흐름</th><th>위험도</th><th>상태</th><th>마지막 뉴스</th></tr>`;
-  for(const s of list){
-    const tot=Math.max(s.count,1);
-    const bar=`<span class="bar"><i style="width:${s.pos/tot*100}%;background:var(--pos)"></i><i style="width:${s.neu/tot*100}%;background:#98a2b3"></i><i style="width:${s.neg/tot*100}%;background:var(--neg)"></i></span> <span class="src">▲${s.pos} ▼${s.neg}</span>`;
-    const rb=s.risk==="위험"?'<span class="badge b-risk">위험</span>':s.risk==="주의"?'<span class="badge b-warn">주의</span>':'<span class="badge b-ok">보통</span>';
-    const st=[s.rising?'<span class="badge b-up">호재 증가 중</span>':"",s.quiet?'<span class="badge b-quiet">조용함</span>':""].join(" ");
-    const pnl=s.pnl==null?"-":`<span class="${s.pnl>0?'pos':s.pnl<0?'neg':''}">${s.pnl>0?"+":""}${s.pnl.toFixed(1)}%</span>`;
-    h+=`<tr class="row" data-n="${esc(s.name)}"><td><b>${esc(s.name)}</b>${s.check?' <span title="'+esc(s.check)+'">❓</span>':""}</td><td>${s.market}</td><td>${pnl}</td><td>${s.count24} / ${s.count}</td><td>${bar}</td><td>${rb}${s.risk_reasons.length?' <span class="src">'+s.risk_reasons.map(esc).join(", ")+'</span>':""}</td><td>${st}</td><td>${fmt(s.last_time)}</td></tr>`;
-    if(open===s.name){
-      h+=`<tr class="detail"><td colspan="8">`+(s.news.length?s.news.map(a=>`<div class="news">${tag(a.sentiment)}${a.urgent?'<span class="tag t-urg">긴급</span>':""}<a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.title)}</a><div class="src">${esc(a.source)} · ${fullTime(a.time)} · 영향받는 종목: ${esc(s.name)}</div></div>`).join(""):"<div class='src'>최근 뉴스가 없습니다.</div>")+`</td></tr>`;
-    }
-  }
-  $("#tbl").innerHTML=h;
-  $("#tbl").querySelectorAll("tr.row").forEach(r=>r.onclick=()=>{open=open===r.dataset.n?null:r.dataset.n;render()});
+  renderToday(); renderCards();
   $("#aiSum").style.display=D.ai?"block":"none";
-  if(D.ai){$("#aiSumText").textContent=D.ai.text;$("#aiSumTime").textContent=fullTime(D.ai.time)+" 기준 · AI가 뉴스 제목만 보고 쓴 것이라 틀릴 수 있습니다."}
+  if(D.ai){
+    $("#aiSumText").innerHTML=aiLines().map(x=>`<div class="aiLine">${x.name?`<b>${esc(x.name)}</b>`:""}${esc(x.text)}</div>`).join("");
+    $("#aiSumTime").textContent=fullTime(D.ai.time)+" 기준 · AI가 뉴스 제목만 보고 쓴 것이라 틀릴 수 있습니다."}
   chart1(); chart2(); buildChips();
-  const q=D.stocks.filter(s=>s.quiet||s.count<=1);
-  $("#quiet").innerHTML=q.length?q.map(s=>`<span class="chip">${esc(s.name)} <span class="src">${s.last_time?"마지막 "+fmt(s.last_time):"뉴스 없음"}</span></span>`).join(""):"<span class='src'>모든 종목에 최근 뉴스가 있습니다.</span>";
   const ig={};D.issues.forEach(i=>(ig[i.group]=ig[i.group]||[]).push(i));
   $("#issues").innerHTML=Object.keys(ig).map(g=>`<h3 style="font-size:14px;margin:10px 0 4px">${esc(g)}</h3>`+ig[g].slice(0,4).map(i=>`<div class="news">${tag(i.sentiment)}<a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a><div class="src">${esc(i.source)} · ${fullTime(i.time)} · 영향받는 종목: ${i.related.length>6?"전체":i.related.map(esc).join(", ")}</div></div>`).join("")).join("");
 }
@@ -266,6 +325,8 @@ $("#btnCopy").onclick=async()=>{
 };
 // 이미지: 각 칸의 📷로 그 부분만 담기
 const shots=[];
+let toastTimer;
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.style.display="none",2500)}
 function updShots(){
   $("#btnShare").textContent=`이미지 공유 (${shots.length}장)`;$("#btnShare").disabled=!shots.length;
   $("#thumbs").innerHTML=shots.map((x,i)=>`<div class="th"><img src="${x.url}" alt=""><div>${esc(x.label)}</div><b data-i="${i}">×</b></div>`).join("");
@@ -279,11 +340,11 @@ document.querySelectorAll("section[data-cap]").forEach(sec=>{
     const label=sec.dataset.cap;b.disabled=true;b.textContent="…";
     try{
       const cv=await html2canvas(sec,{scale:1.3,backgroundColor:"#ffffff",windowWidth:900,
-        ignoreElements:el=>el.classList&&el.classList.contains("cam"),
+        ignoreElements:el=>el.id==="toast"||(el.classList&&el.classList.contains("cam")),
         onclone:(doc,el)=>{doc.querySelectorAll(".tablewrap").forEach(e=>e.style.overflow="visible");el.style.width="860px"}});
       const blob=await new Promise(r=>cv.toBlob(r,"image/png"));
       shots.push({label,blob,url:URL.createObjectURL(blob)});updShots();
-      $("#aiMsg").textContent=`"${label}" 이미지를 담았습니다. 아래 AI 칸에서 확인하세요.`;
+      $("#aiMsg").textContent=`"${label}" 이미지를 담았습니다.`;toast(`"${label}" 이미지를 담았습니다. 위의 AI 질문 탭에서 확인하세요.`);
     }catch(e){$("#aiMsg").textContent="이미지 만들기에 실패했습니다. 다시 눌러 보세요."}
     b.disabled=false;b.textContent="📷";
   };
